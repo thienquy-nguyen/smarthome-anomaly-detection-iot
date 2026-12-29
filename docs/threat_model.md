@@ -1,4 +1,4 @@
-### 2. File `docs/threat_model.md` (Tạo file mới trong thư mục `docs/`)
+### 2. File `docs/threat_model.md` 
 
 ```markdown
 # Threat Model & Evaluation Protocol
