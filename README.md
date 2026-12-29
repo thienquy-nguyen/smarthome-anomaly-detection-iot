@@ -1,4 +1,4 @@
-# Context-Aware Network and Telemetry Anomaly Detection for Smart Homes
+# Lightweight Autoencoder-Based Anomaly Detection for Smart Home IoT Traffic Under Unseen Attacks and Distribution Shifts
 
 Research project investigating lightweight, reproducible anomaly detection for Smart Home IoT network traffic under **unseen (zero-day) attacks** and **concept drift**.
 
