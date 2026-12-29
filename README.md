@@ -20,19 +20,20 @@ Smart Home ecosystems rely heavily on interconnected devices such as IP cameras,
 ## Repository Structure
 ```text
 smarthome-anomaly-detection-iot/
-├── configs/            # Experiment configs (random seeds, hyperparameters)
-├── data/               # Local datasets only (excluded via .gitignore)
 ├── docs/
-│   └── threat_model.md # Threat model, assumptions, and evaluation protocol
+│   └── threat_model.md               # Threat model, assumptions, and evaluation protocol
+├── figures/
+│   ├── fig1_phase_comparison.png     # Phase 1 -> Phase 2 -> Phase 3 comparison
+│   ├── fig2_stress_test.png          # Noise, feature drop & concept drift stress tests
+│   ├── fig3_unseen_breakdown.png     # Per-class unseen attack recall breakdown
+│   └── fig4_drift_ablation.png       # Static vs. Naive EWMA vs. Robust Median/MAD
+├── models/
+│   └── smarthome_lstm_ae.pth         # Trained SmartHomeLSTMAE weights (87.34 KB)
 ├── notebooks/
-│   ├── 01_eda.ipynb                 # Phase 1: EDA, splits & Isolation Forest baseline
-│   ├── 02_autoencoder_baseline.ipynb# Phase 2: SmartHomeAE, stress tests & unseen breakdown
-│   └── 03_lstm_ae_adaptive.ipynb    # Phase 3: SmartHomeLSTMAE & adaptive thresholding
-├── src/
-│   ├── data_prep.py    # Chunked CSV loading, cleaning, Parquet conversion
-│   ├── features.py     # Windowed feature engineering & scaling
-│   ├── splits.py       # Train / Val / Test / Unseen Attack splits
-│   └── evaluate.py     # Metrics, PR curves, latency benchmarking
+│   ├── 01-eda.ipynb                  # Phase 1: EDA, splits & Isolation Forest baseline
+│   ├── 02-autoencoder-baseline.ipynb # Phase 2: SmartHomeAE, stress tests & unseen breakdown
+│   └── 03-lstm-ae-adaptive.ipynb     # Phase 3: SmartHomeLSTMAE & adaptive thresholding
+├── .gitignore
 └── README.md
 ```
 
@@ -46,6 +47,12 @@ smarthome-anomaly-detection-iot/
 | **Phase 3** | `SmartHomeLSTMAE` (`Robust MAD`) | — | 0.4509* | 0.6216* | 0.9477* | — / 5.88% | 87.34 KB |
 
 *\*Measured on `UNSEEN + Concept Drift +0.15σ`.*
+
+## Visualizations
+![Model Progression](figures/fig1_phase_comparison.png)
+![Stress Test](figures/fig2_stress_test.png)
+![Unseen Breakdown](figures/fig3_unseen_breakdown.png)
+![Drift Ablation](figures/fig4_drift_ablation.png)
 
 ---
 
@@ -103,15 +110,17 @@ Model: Lightweight `SmartHomeAE` (`46 -> 32 -> 16 -> 8 -> 16 -> 32 -> 46`, `29.3
 ---
 
 ## Phase 3 Results: `SmartHomeLSTMAE` + Adaptive Thresholding
-Model: Temporal `SmartHomeLSTMAE` (`SEQ_LEN=10`, `hidden=32`, `latent=16`, **`87.34 KB`**), trained strictly on benign sequences (`10.12 s` on GPU). Static threshold = `1.054160` (95th percentile of benign validation sequences).
+Model: Temporal `SmartHomeLSTMAE` (`SEQ_LEN=10`, `hidden=32`, `latent=16`, **`87.34 KB`**), trained strictly on benign sequences (`10.12 s` on GPU). Static threshold = `1.054160` (95th percentile of benign validation sequences). Saved weights: `models/smarthome_lstm_ae.pth`.
 
 | Evaluation Split & Thresholding | Precision | Recall | F1-score | PR-AUC | ROC-AUC | FPR (Benign-only) | Latency (ms/seq) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Known Attacks** (Static Thr) | 1.0000 | 0.9993 | 0.9996 | N/A | N/A | 4.23% | 0.00276 |
+| **Known Attacks** (Static Thr) | 1.0000 | 0.9993 | 0.9996 | N/A* | N/A* | 4.23% | 0.00276 |
 | **UNSEEN Attacks** (Static Thr) | 1.0000 | 0.5162 | 0.6809 | 1.0000 | 0.9448 | 4.33% | 0.00279 |
 | **UNSEEN + Drift +0.15σ** (Static Thr) | 1.0000 | 0.5418 | 0.7029 | 1.0000 | 0.9477 | 5.88% | 0.00272 |
 | **UNSEEN + Drift +0.15σ** (Naive EWMA) | 1.0000 | 0.0937 | 0.1714 | 1.0000 | 0.9477 | 8.38% | 0.00337 |
 | **UNSEEN + Drift +0.15σ** (`Robust Median/MAD`) | **1.0000** | **0.4509** | **0.6216** | **1.0000** | **0.9477** | **5.88%** | — |
+
+*\*Single-class slice in `test_known` (`300,000` rows).*
 
 **Key Insights from Phase 3:**
 - Moving from single-flow (`SmartHomeAE`) to temporal sequences (`SmartHomeLSTMAE`) boosts **Unseen Recall from `0.3218` → `0.5162`**, **Unseen F1 from `0.4668` → `0.6809`**, and **Unseen ROC-AUC from `0.7998` → `0.9448`**, while keeping model size at just **`87.34 KB`**.
@@ -120,4 +129,4 @@ Model: Temporal `SmartHomeLSTMAE` (`SEQ_LEN=10`, `hidden=32`, `latent=16`, **`87
 ## Status
 - **Phase 1 (Completed):** Repo setup, threat model, CICIoT2023 EDA, anti-leakage splits, Baseline v0 (`IsolationForest`).
 - **Phase 2 (Completed):** `SmartHomeAE` + validation-tuned thresholding, robustness stress tests, and per-class unseen attack breakdown.
-- **Phase 3 (Completed):** Temporal sequence modeling (`SmartHomeLSTMAE`) and adaptive thresholding ablation (`Naive EWMA` vs. `Robust Median/MAD`) under concept drift.
+- **Phase 3 (Completed):** Temporal sequence modeling (`SmartHomeLSTMAE`), adaptive thresholding ablation (`Naive EWMA` vs. `Robust Median/MAD`) under concept drift, high-DPI visualizations, and saved model weights.
