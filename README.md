@@ -9,11 +9,11 @@ Smart Home ecosystems rely heavily on interconnected devices such as IP cameras,
 3. Computational constraints on local home gateways / edge devices.
 
 ## Methodology Overview
-- **Dataset:** CICIoT2023 (CSV flow/feature extracts).
+- **Dataset:** CICIoT2023 (CSV flow/feature extracts, 46 numerical features + `label`).
 - **Splitting Strategy:** Strict leakage-free splits separating `BenignTraffic` training, known-attack validation/testing, and held-out **Unseen Attack** evaluation.
-- **Baselines:** Isolation Forest, One-Class SVM.
-- **Proposed Approach:** Reconstruction-based anomaly detection (Autoencoder / LSTM-AE) with adaptive thresholding.
-- **Evaluation Metrics:** Precision, Recall, F1-score, PR-AUC, False Positive Rate (FPR), inference latency (ms/sample), and model size.
+- **Baselines:** Isolation Forest (`Phase 1`).
+- **Proposed Approach:** Reconstruction-based deep anomaly detection (`SmartHomeAE` in PyTorch, `Phase 2`) with validation-tuned thresholding.
+- **Evaluation Metrics:** Precision, Recall, F1-score, PR-AUC, ROC-AUC, False Positive Rate (FPR), inference latency (ms/sample), and model size.
 
 ## Repository Structure
 ```text
@@ -22,7 +22,7 @@ smarthome-anomaly-detection-iot/
 ├── data/               # Local datasets only (excluded via .gitignore)
 ├── docs/
 │   └── threat_model.md # Threat model, assumptions, and evaluation protocol
-├── notebooks/          # EDA and quick prototyping
+├── notebooks/          # EDA and prototyping (01_eda.ipynb, 02_autoencoder_baseline.ipynb)
 ├── src/
 │   ├── data_prep.py    # Chunked CSV loading, cleaning, Parquet conversion
 │   ├── features.py     # Windowed feature engineering & scaling
@@ -42,11 +42,6 @@ Model: `IsolationForest` (`n_estimators=100`, `contamination=0.05`, `random_stat
 **Key Observations:**
 - Static thresholding (`contamination=0.05`) forces a fixed ~4.89% FPR, resulting in low recall despite strong ranking (`PR-AUC = 0.9943` on known attacks).
 - Performance degrades significantly on unseen attack families (`MITM`, `DNS_Spoofing`, `Recon-*`, malware/web attacks), motivating reconstruction-based deep models with adaptive thresholding in Phase 2.
-
-## Status
-- **Phase 1 (Completed):** Repository setup, threat model, CICIoT2023 EDA, anti-leakage splits, and Baseline v0 (`IsolationForest`).
-- **Next:** Phase 2 — Autoencoder / LSTM-AE model with validation-tuned adaptive thresholding.
-```
 
 ## Phase 2 Results: SmartHomeAE (PyTorch) + Validation-Tuned Thresholding
 Model: Lightweight `SmartHomeAE` (`46 -> 32 -> 16 -> 8 -> 16 -> 32 -> 46`, `29.31 KB`), trained strictly on `BenignTraffic` (`129,538` samples, 25 epochs, `29.13 s` on GPU). Optimal threshold (`0.246954`) tuned on `validation.csv` under the constraint `FPR <= 5%`.
@@ -97,3 +92,8 @@ Model: Lightweight `SmartHomeAE` (`46 -> 32 -> 16 -> 8 -> 16 -> 32 -> 46`, `29.3
 **Key Insights:**
 - `SmartHomeAE` preserves near-perfect ranking (`PR-AUC >= 0.9993`) under noise and up to 20% feature drop, but **FPR rises from 4.57% to 8.58%** under packet loss and **6.02%** under `+0.15σ` concept drift.
 - In unseen attacks, a sharp gap between **Mean MSE** (e.g., `144.40` on `Recon-HostDiscovery`, `127.34` on `Recon-PortScan`) and **Median MSE** (`0.08–0.22`, below threshold `0.2470`) reveals that most stealthy flows resemble benign traffic individually—motivating temporal sequence modeling (`LSTM-AE`) and windowed features in Phase 3.
+
+## Status
+- **Phase 1 (Completed):** Repo setup, threat model, CICIoT2023 EDA, anti-leakage splits, Baseline v0 (`IsolationForest`).
+- **Phase 2 (Completed):** `SmartHomeAE` + validation-tuned thresholding, robustness stress tests, and per-class unseen attack breakdown.
+- **Next:** Phase 3 — Temporal sequence modeling (`LSTM-AE`) and adaptive online thresholding for concept drift mitigation.
