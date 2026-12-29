@@ -11,9 +11,11 @@ Smart Home ecosystems rely heavily on interconnected devices such as IP cameras,
 ## Methodology Overview
 - **Dataset:** CICIoT2023 (CSV flow/feature extracts, 46 numerical features + `label`).
 - **Splitting Strategy:** Strict leakage-free splits separating `BenignTraffic` training, known-attack validation/testing, and held-out **Unseen Attack** evaluation.
-- **Baselines:** Isolation Forest (`Phase 1`).
-- **Proposed Approach:** Reconstruction-based deep anomaly detection (`SmartHomeAE` in PyTorch, `Phase 2`) with validation-tuned thresholding.
-- **Evaluation Metrics:** Precision, Recall, F1-score, PR-AUC, ROC-AUC, False Positive Rate (FPR), inference latency (ms/sample), and model size.
+- **Progression:**
+  - **Phase 1 (Baseline v0):** `IsolationForest` with static thresholding (`contamination=0.05`).
+  - **Phase 2 (Single-Flow Deep Model):** `SmartHomeAE` (PyTorch Autoencoder) + validation-tuned thresholding (`FPR <= 5%`), robustness stress tests, and per-class unseen attack breakdown.
+  - **Phase 3 (Temporal + Drift Mitigation):** `SmartHomeLSTMAE` (sliding window `SEQ_LEN=10`) + adaptive thresholding (`Naive EWMA` ablation vs. `Robust Adaptive Median/MAD`).
+- **Evaluation Metrics:** Precision, Recall, F1-score, PR-AUC, ROC-AUC, False Positive Rate (FPR), inference latency (ms/sample or ms/seq), and model size (KB).
 
 ## Repository Structure
 ```text
@@ -22,7 +24,10 @@ smarthome-anomaly-detection-iot/
 ├── data/               # Local datasets only (excluded via .gitignore)
 ├── docs/
 │   └── threat_model.md # Threat model, assumptions, and evaluation protocol
-├── notebooks/          # EDA and prototyping (01_eda.ipynb, 02_autoencoder_baseline.ipynb)
+├── notebooks/
+│   ├── 01_eda.ipynb                 # Phase 1: EDA, splits & Isolation Forest baseline
+│   ├── 02_autoencoder_baseline.ipynb# Phase 2: SmartHomeAE, stress tests & unseen breakdown
+│   └── 03_lstm_ae_adaptive.ipynb    # Phase 3: SmartHomeLSTMAE & adaptive thresholding
 ├── src/
 │   ├── data_prep.py    # Chunked CSV loading, cleaning, Parquet conversion
 │   ├── features.py     # Windowed feature engineering & scaling
@@ -31,7 +36,20 @@ smarthome-anomaly-detection-iot/
 └── README.md
 ```
 
-## Baseline v0 Results (Phase 1)
+## Overall Benchmark Comparison (Phase 1 → Phase 2 → Phase 3)
+
+| Phase | Model & Thresholding | Known F1 | Unseen Recall | Unseen F1 | Unseen ROC-AUC | FPR (Clean / Drift) | Model Size |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Phase 1** | `IsolationForest` (Static) | 0.5290 | 0.1904 | 0.3043 | 0.7328 | 4.89% / — | — |
+| **Phase 2** | `SmartHomeAE` (Val-tuned) | 0.9951 | 0.3218 | 0.4668 | 0.7998 | 4.57% / 6.02% | **29.31 KB** |
+| **Phase 3** | **`SmartHomeLSTMAE` (Static)** | **0.9996** | **0.5162** | **0.6809** | **0.9448** | **4.33% / 5.88%** | **87.34 KB** |
+| **Phase 3** | `SmartHomeLSTMAE` (`Robust MAD`) | — | 0.4509* | 0.6216* | 0.9477* | — / 5.88% | 87.34 KB |
+
+*\*Measured on `UNSEEN + Concept Drift +0.15σ`.*
+
+---
+
+## Phase 1 Results: Baseline v0 (`IsolationForest`)
 Model: `IsolationForest` (`n_estimators=100`, `contamination=0.05`, `random_state=42`), trained strictly on `BenignTraffic` (`129,538` samples from `train.csv`).
 
 | Test Split | Samples | Precision | Recall | F1-score | PR-AUC | ROC-AUC | FPR | Latency (ms/sample) |
@@ -39,12 +57,10 @@ Model: `IsolationForest` (`n_estimators=100`, `contamination=0.05`, `random_stat
 | **Known Attacks** | 1,154,684 | 0.9967 | 0.3600 | 0.5290 | 0.9943 | 0.8913 | 4.89% | 0.00403 |
 | **UNSEEN Attacks** | 49,876 | 0.7570 | 0.1904 | 0.3043 | 0.6670 | 0.7328 | 4.89% | 0.00621 |
 
-**Key Observations:**
-- Static thresholding (`contamination=0.05`) forces a fixed ~4.89% FPR, resulting in low recall despite strong ranking (`PR-AUC = 0.9943` on known attacks).
-- Performance degrades significantly on unseen attack families (`MITM`, `DNS_Spoofing`, `Recon-*`, malware/web attacks), motivating reconstruction-based deep models with adaptive thresholding in Phase 2.
+---
 
-## Phase 2 Results: SmartHomeAE (PyTorch) + Validation-Tuned Thresholding
-Model: Lightweight `SmartHomeAE` (`46 -> 32 -> 16 -> 8 -> 16 -> 32 -> 46`, `29.31 KB`), trained strictly on `BenignTraffic` (`129,538` samples, 25 epochs, `29.13 s` on GPU). Optimal threshold (`0.246954`) tuned on `validation.csv` under the constraint `FPR <= 5%`.
+## Phase 2 Results: `SmartHomeAE` (PyTorch) + Validation-Tuned Thresholding
+Model: Lightweight `SmartHomeAE` (`46 -> 32 -> 16 -> 8 -> 16 -> 32 -> 46`, `29.31 KB`), trained strictly on `BenignTraffic` (`129,538` samples, 25 epochs, `29.13 s` on GPU). Optimal threshold (`0.246954`) tuned on `validation.csv` under `FPR <= 5%`.
 
 | Test Split | Model | Precision | Recall | F1-score | PR-AUC | ROC-AUC | FPR | Latency (ms/sample) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -53,12 +69,7 @@ Model: Lightweight `SmartHomeAE` (`46 -> 32 -> 16 -> 8 -> 16 -> 32 -> 46`, `29.3
 | **UNSEEN Attacks** | `IsolationForest` (Phase 1) | 0.7570 | 0.1904 | 0.3043 | 0.6670 | 0.7328 | 4.89% | 0.00621 |
 | **UNSEEN Attacks** | **`SmartHomeAE` (Phase 2)** | **0.8494** | **0.3218** | **0.4668** | **0.7794** | **0.7998** | **4.57%** | **0.00035** |
 
-**Key Improvements (Phase 2 vs. Phase 1):**
-- **Known Attacks:** Recall jumped from `0.3600` to **`0.9914`** (+63.14 pp) and F1 from `0.5290` to **`0.9951`**, while FPR dropped from `4.89%` to **`4.57%`**.
-- **Unseen Attacks:** PR-AUC improved from `0.6670` to **`0.7794`** (+11.24 pp) and F1 from `0.3043` to **`0.4668`** (+16.25 pp).
-- **Edge Readiness:** Model size is **`29.31 KB`** with **`0.00028 ms/sample`** inference latency on GPU.
-
-## Stress Test Results (`SmartHomeAE`)
+### Stress Test Results (`SmartHomeAE`)
 | Scenario | Precision | Recall | F1 | PR-AUC | FPR (%) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | Clean (Known) | 0.9989 | 0.9914 | 0.9951 | 0.9998 | 4.57 |
@@ -71,7 +82,7 @@ Model: Lightweight `SmartHomeAE` (`46 -> 32 -> 16 -> 8 -> 16 -> 32 -> 46`, `29.3
 | Concept Drift +0.15σ (Known) | 0.9985 | 0.9940 | 0.9962 | 0.9997 | 6.02 |
 | Concept Drift +0.15σ (Unseen) | 0.8285 | 0.3638 | 0.5056 | 0.7727 | 6.02 |
 
-## Per-Class Unseen Attack Breakdown (Threshold = `0.2470`)
+### Per-Class Unseen Attack Breakdown (`SmartHomeAE`, Threshold = `0.2470`)
 | Attack Type | Samples | Detected | Recall (%) | Mean MSE | Median MSE |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | Recon-HostDiscovery | 3,331 | 1,612 | 48.39 | 144.4030 | 0.2217 |
@@ -89,11 +100,24 @@ Model: Lightweight `SmartHomeAE` (`46 -> 32 -> 16 -> 8 -> 16 -> 32 -> 46`, `29.3
 | Uploading_Attack | 33 | 4 | 12.12 | 0.1616 | 0.0690 |
 | VulnerabilityScan | 913 | 71 | 7.78 | 2.4704 | 0.0911 |
 
-**Key Insights:**
-- `SmartHomeAE` preserves near-perfect ranking (`PR-AUC >= 0.9993`) under noise and up to 20% feature drop, but **FPR rises from 4.57% to 8.58%** under packet loss and **6.02%** under `+0.15σ` concept drift.
-- In unseen attacks, a sharp gap between **Mean MSE** (e.g., `144.40` on `Recon-HostDiscovery`, `127.34` on `Recon-PortScan`) and **Median MSE** (`0.08–0.22`, below threshold `0.2470`) reveals that most stealthy flows resemble benign traffic individually—motivating temporal sequence modeling (`LSTM-AE`) and windowed features in Phase 3.
+---
+
+## Phase 3 Results: `SmartHomeLSTMAE` + Adaptive Thresholding
+Model: Temporal `SmartHomeLSTMAE` (`SEQ_LEN=10`, `hidden=32`, `latent=16`, **`87.34 KB`**), trained strictly on benign sequences (`10.12 s` on GPU). Static threshold = `1.054160` (95th percentile of benign validation sequences).
+
+| Evaluation Split & Thresholding | Precision | Recall | F1-score | PR-AUC | ROC-AUC | FPR (Benign-only) | Latency (ms/seq) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Known Attacks** (Static Thr) | 1.0000 | 0.9993 | 0.9996 | N/A | N/A | 4.23% | 0.00276 |
+| **UNSEEN Attacks** (Static Thr) | 1.0000 | 0.5162 | 0.6809 | 1.0000 | 0.9448 | 4.33% | 0.00279 |
+| **UNSEEN + Drift +0.15σ** (Static Thr) | 1.0000 | 0.5418 | 0.7029 | 1.0000 | 0.9477 | 5.88% | 0.00272 |
+| **UNSEEN + Drift +0.15σ** (Naive EWMA) | 1.0000 | 0.0937 | 0.1714 | 1.0000 | 0.9477 | 8.38% | 0.00337 |
+| **UNSEEN + Drift +0.15σ** (`Robust Median/MAD`) | **1.0000** | **0.4509** | **0.6216** | **1.0000** | **0.9477** | **5.88%** | — |
+
+**Key Insights from Phase 3:**
+- Moving from single-flow (`SmartHomeAE`) to temporal sequences (`SmartHomeLSTMAE`) boosts **Unseen Recall from `0.3218` → `0.5162`**, **Unseen F1 from `0.4668` → `0.6809`**, and **Unseen ROC-AUC from `0.7998` → `0.9448`**, while keeping model size at just **`87.34 KB`**.
+- **Threshold Poisoning Ablation:** Under `+0.15σ` concept drift, naive `EWMA` suffers severe threshold poisoning by absorbing stealthy unseen attacks into its running baseline (`Recall` collapses to `0.0937`, `FPR` rises to `8.38%`). Switching to **outlier-resistant `Robust Median/MAD`** recovers **`Recall` nearly 5× (`0.4509`, `F1 = 0.6216`)** and locks `FPR` back to **`5.88%`**.
 
 ## Status
 - **Phase 1 (Completed):** Repo setup, threat model, CICIoT2023 EDA, anti-leakage splits, Baseline v0 (`IsolationForest`).
 - **Phase 2 (Completed):** `SmartHomeAE` + validation-tuned thresholding, robustness stress tests, and per-class unseen attack breakdown.
-- **Next:** Phase 3 — Temporal sequence modeling (`LSTM-AE`) and adaptive online thresholding for concept drift mitigation.
+- **Phase 3 (Completed):** Temporal sequence modeling (`SmartHomeLSTMAE`) and adaptive thresholding ablation (`Naive EWMA` vs. `Robust Median/MAD`) under concept drift.
