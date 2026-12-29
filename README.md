@@ -14,7 +14,7 @@ Smart Home ecosystems rely heavily on interconnected devices such as IP cameras,
 - **Progression:**
   - **Phase 1 (Baseline v0):** `IsolationForest` with static thresholding (`contamination=0.05`).
   - **Phase 2 (Single-Flow Deep Model):** `SmartHomeAE` (PyTorch Autoencoder) + validation-tuned thresholding (`FPR <= 5%`), robustness stress tests, and per-class unseen attack breakdown.
-  - **Phase 3 (Temporal + Drift Mitigation):** `SmartHomeLSTMAE` (sliding window `SEQ_LEN=10`) + adaptive thresholding (`Naive EWMA` ablation vs. `Robust Adaptive Median/MAD`).
+  - **Phase 3 (Temporal + Drift Mitigation):** `SmartHomeLSTMAE` (sliding window `SEQ_LEN=10`) + adaptive thresholding (`Naive EWMA` ablation vs. `Robust Adaptive Median/MAD`) + Edge/CPU streaming latency benchmark.
 - **Evaluation Metrics:** Precision, Recall, F1-score, PR-AUC, ROC-AUC, False Positive Rate (FPR), inference latency (ms/sample or ms/seq), and model size (KB).
 
 ## Repository Structure
@@ -32,7 +32,7 @@ smarthome-anomaly-detection-iot/
 ├── notebooks/
 │   ├── 01-eda.ipynb                  # Phase 1: EDA, splits & Isolation Forest baseline
 │   ├── 02-autoencoder-baseline.ipynb # Phase 2: SmartHomeAE, stress tests & unseen breakdown
-│   └── 03-lstm-ae-adaptive.ipynb     # Phase 3: SmartHomeLSTMAE & adaptive thresholding
+│   └── 03-lstm-ae-adaptive.ipynb     # Phase 3: SmartHomeLSTMAE, adaptive thresholding & CPU latency
 ├── .gitignore
 └── README.md
 ```
@@ -43,7 +43,7 @@ smarthome-anomaly-detection-iot/
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Phase 1** | `IsolationForest` (Static) | 0.5290 | 0.1904 | 0.3043 | 0.7328 | 4.89% / — | — |
 | **Phase 2** | `SmartHomeAE` (Val-tuned) | 0.9951 | 0.3218 | 0.4668 | 0.7998 | 4.57% / 6.02% | **29.31 KB** |
-| **Phase 3** | **`SmartHomeLSTMAE` (Static)** | **0.9996** | **0.5162** | **0.6809** | **0.9448** | **4.33% / 5.88%** | **87.34 KB** |
+| **Phase 3** | **`SmartHomeLSTMAE` (Static)** | **0.9992** | **0.5162** | **0.6809** | **0.9448** | **4.23% / 5.88%** | **87.34 KB** |
 | **Phase 3** | `SmartHomeLSTMAE` (`Robust MAD`) | — | 0.4509* | 0.6216* | 0.9477* | — / 5.88% | 87.34 KB |
 
 *\*Measured on `UNSEEN + Concept Drift +0.15σ`.*
@@ -114,19 +114,27 @@ Model: Temporal `SmartHomeLSTMAE` (`SEQ_LEN=10`, `hidden=32`, `latent=16`, **`87
 
 | Evaluation Split & Thresholding | Precision | Recall | F1-score | PR-AUC | ROC-AUC | FPR (Benign-only) | Latency (ms/seq) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Known Attacks** (Static Thr) | 1.0000 | 0.9993 | 0.9996 | N/A* | N/A* | 4.23% | 0.00276 |
+| **Known Attacks** (Balanced 2-Class, Static Thr) | 0.9990 | 0.9995 | 0.9992 | **1.0000** | **0.9999** | 4.23% | 0.00268 |
 | **UNSEEN Attacks** (Static Thr) | 1.0000 | 0.5162 | 0.6809 | 1.0000 | 0.9448 | 4.33% | 0.00279 |
 | **UNSEEN + Drift +0.15σ** (Static Thr) | 1.0000 | 0.5418 | 0.7029 | 1.0000 | 0.9477 | 5.88% | 0.00272 |
 | **UNSEEN + Drift +0.15σ** (Naive EWMA) | 1.0000 | 0.0937 | 0.1714 | 1.0000 | 0.9477 | 8.38% | 0.00337 |
 | **UNSEEN + Drift +0.15σ** (`Robust Median/MAD`) | **1.0000** | **0.4509** | **0.6216** | **1.0000** | **0.9477** | **5.88%** | — |
 
-*\*Single-class slice in `test_known` (`300,000` rows).*
+*(Note: Balanced 2-Class Known Attacks slice contains `710` pure Benign sequences and `29,289` Known Attack sequences.)*
+
+### Edge / CPU Inference Latency Benchmark (`SmartHomeLSTMAE`)
+| Runtime Environment | Batch Size | Latency (ms/seq) | Throughput |
+| :--- | :---: | :---: | :---: |
+| **GPU (Tesla T4)** | 512 | `0.00268` | ~373,134 seq/sec |
+| **CPU (Batch)** | 256 | `0.01134` | ~88,183 seq/sec |
+| **CPU (Streaming)** | 1 | `0.74828` | **~1,336 seq/sec** |
 
 **Key Insights from Phase 3:**
 - Moving from single-flow (`SmartHomeAE`) to temporal sequences (`SmartHomeLSTMAE`) boosts **Unseen Recall from `0.3218` → `0.5162`**, **Unseen F1 from `0.4668` → `0.6809`**, and **Unseen ROC-AUC from `0.7998` → `0.9448`**, while keeping model size at just **`87.34 KB`**.
+- **Edge Feasibility:** On standard CPU streaming inference (`batch_size=1`), `SmartHomeLSTMAE` processes sequences in **`0.74828 ms/seq` (`~1,336 seq/sec`)**, confirming real-time viability on resource-constrained smart home gateways without GPU acceleration.
 - **Threshold Poisoning Ablation:** Under `+0.15σ` concept drift, naive `EWMA` suffers severe threshold poisoning by absorbing stealthy unseen attacks into its running baseline (`Recall` collapses to `0.0937`, `FPR` rises to `8.38%`). Switching to **outlier-resistant `Robust Median/MAD`** recovers **`Recall` nearly 5× (`0.4509`, `F1 = 0.6216`)** and locks `FPR` back to **`5.88%`**.
 
 ## Status
 - **Phase 1 (Completed):** Repo setup, threat model, CICIoT2023 EDA, anti-leakage splits, Baseline v0 (`IsolationForest`).
 - **Phase 2 (Completed):** `SmartHomeAE` + validation-tuned thresholding, robustness stress tests, and per-class unseen attack breakdown.
-- **Phase 3 (Completed):** Temporal sequence modeling (`SmartHomeLSTMAE`), adaptive thresholding ablation (`Naive EWMA` vs. `Robust Median/MAD`) under concept drift, high-DPI visualizations, and saved model weights.
+- **Phase 3 (Completed):** Temporal sequence modeling (`SmartHomeLSTMAE`), balanced 2-class known attack evaluation (`PR-AUC = 1.0000`, `ROC-AUC = 0.9999`), Edge/CPU streaming latency benchmark (`~1,336 seq/sec`), adaptive thresholding ablation (`Naive EWMA` vs. `Robust Median/MAD`) under concept drift, high-DPI visualizations, and saved model weights.
