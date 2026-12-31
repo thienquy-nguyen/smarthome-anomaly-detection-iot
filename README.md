@@ -19,7 +19,7 @@ smarthome-anomaly-detection-iot/
 │   ├── fig3_unseen_breakdown.png     # Per-class unseen attack recall breakdown (14 classes)
 │   └── fig4_drift_ablation.png       # Ablation: Static vs. Naive EWMA vs. Robust Median/MAD
 ├── models/
-│   └── smarthome_lstm_ae.pth         # Saved exploratory SmartHomeLSTMAE weights (87.34 KB)
+│   └── smarthome_lstm_ae.pth         # Saved exploratory SmartHomeLSTMAE weights (88.38 KB)
 ├── notebooks/
 │   ├── 01-eda.ipynb                  # Phase 1: EDA, splits & IsolationForest baseline
 │   ├── 02-autoencoder-baseline.ipynb # Phase 2: SmartHomeAE, 5-seed eval, stress tests & unseen breakdown
@@ -105,10 +105,10 @@ Both models were evaluated across the same **5 random seeds (`42–46`)** at the
 ## Ablation & Negative Results: Sequence Windowing & Adaptive Thresholding (`03-lstm-ae-adaptive.ipynb`)
 ![Drift Ablation](figures/fig4_drift_ablation.png)
  
-We explored a temporal `SmartHomeLSTMAE` (`SEQ_LEN = 10`, `87.34 KB`) and online adaptive thresholding under synthetic `+0.15σ` drift. Due to methodological limitations discovered during review, these results are reported strictly as **negative / ablation findings** rather than primary claims:
+We explored a temporal `SmartHomeLSTMAE` (`SEQ_LEN = 10`, `88.38 KB`) and online adaptive thresholding under synthetic `+0.15σ` drift. Due to methodological limitations discovered during review, these results are reported strictly as **negative / ablation findings** rather than primary claims:
  
 1. **Shuffled Data & Window Label Imbalance:** CICIoT2023 CSV extracts are shuffled before windowing, so 10-flow windows do not capture genuine chronological order. Assigning a window as "attack" if any constituent flow is malicious yields extreme label imbalance, inflating sequence-level `Precision` and `PR-AUC` to `1.0000` and making window-level metrics non-comparable to flow-level baselines.
-2. **Adaptive Thresholding Trade-off:** Under `+0.15σ` drift, naive `EWMA` recall on the mixed stream drops to `0.0937`, consistent with the threshold drifting upward after absorbing undetected attacks. On the separate benign-only stream, its FPR rises to `8.38%`, as its floor (`0.85 τ₀`) allows the threshold to fall below `τ₀`. **Robust Median/MAD** reaches `Recall = 0.4509` at `FPR = 5.88%`, but because its threshold is floored at `τ₀`, it does not outperform the static threshold (`Recall = 0.5418`, `FPR = 5.88%`).
+2. **Adaptive Thresholding Trade-off:** Under `+0.15σ` drift, naive `EWMA` recall on the mixed stream drops to `0.0937`, consistent with the threshold drifting upward after absorbing undetected attacks. On the separate benign-only stream, its FPR rises to `8.23%`, as its floor (`0.85 τ₀`) allows the threshold to fall below `τ₀`. **Robust Median/MAD** reaches `Recall = 0.4511` at `FPR = 5.78%`, but because its threshold is floored at `τ₀`, it does not outperform the static threshold (`Recall = 0.5402`, `FPR = 5.78%`).
 3. **Future Work:** Evaluating true sequential architectures requires re-extracting chronological per-device flows directly from raw CICIoT2023 PCAP captures and benchmarking inference latency on physical edge hardware (e.g., Raspberry Pi 4/5).
  
 ## Reproducing the Results
@@ -120,4 +120,5 @@ We explored a temporal `SmartHomeLSTMAE` (`SEQ_LEN = 10`, `87.34 KB`) and online
 - **Phase 1 (Completed):** EDA, anti-leakage splits, `IsolationForest` flow-level baseline.
 - **Phase 2 (Completed):** `SmartHomeAE` (`29.31 KB`), **5-seed flow-level evaluation**, `Recall @ FPR = 1% / 5%`, robustness stress tests, and 14-class unseen attack breakdown.
 - **Phase 3 (Ablation / Negative Results):** Exploratory `SmartHomeLSTMAE` & adaptive thresholding documented transparently with limitations and future PCAP roadmap.
+ 
  
