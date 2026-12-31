@@ -28,20 +28,23 @@ smarthome-anomaly-detection-iot/
 └── README.md
 ```
 
-## Primary Results: Flow-Level Comparison (`IsolationForest` vs. `SmartHomeAE`)
+## Primary Results: Flow-Level Comparison (5 Seeds, Mean ± Std)
 
-| Split / Metric | Phase 1: `IsolationForest` (1 seed) | Phase 2: `SmartHomeAE` (29.31 KB, 5 seeds) |
+Both models were evaluated across the same **5 random seeds (`42–46`)** at the **per-flow level** using the exact same `recall_at_fpr` function. `SmartHomeAE` uses `weight_decay=1e-5` (consistent with stress tests and per-class diagnostics).
+
+| Split / Metric | `IsolationForest` (5 seeds) | `SmartHomeAE` (`wd=1e-5`, 29.31 KB, 5 seeds) |
 | :--- | :---: | :---: |
-| **Known Attacks — F1-score** | `0.5290` | **`0.9946 ± 0.0021`** |
-| **Known Attacks — PR-AUC** | `0.9943` | **`0.9998 ± 0.0000`** |
-| **Known Attacks — ROC-AUC** | `0.8913` | **`0.9928 ± 0.0007`** |
-| **Known Attacks — Recall @ FPR = 1%** | — | **`0.7353 ± 0.0817`** |
-| **Known Attacks — Recall @ FPR = 5%** | `0.3600` | **`0.9904 ± 0.0042`** |
-| **Unseen Attacks — ROC-AUC** | `0.7328` | **`0.7890 ± 0.0055`** |
-| **Unseen Attacks — PR-AUC** | `0.6670` | **`0.7782 ± 0.0093`** |
-| **Unseen Attacks — Recall @ FPR = 1%** | — | **`0.2177 ± 0.0148`** |
-| **Unseen Attacks — Recall @ FPR = 5%** | `0.1904` | **`0.3629 ± 0.0260`** |
-| **Unseen Attacks — F1 @ FPR = 5%** | `0.3043` | **`0.5087 ± 0.0275`** |
+| **Known Attacks — ROC-AUC** | `0.9011 ± 0.0238` | **`0.9942 ± 0.0010`** |
+| **Known Attacks — PR-AUC** | `0.9953 ± 0.0012` | **`0.9998 ± 0.0000`** |
+| **Known Attacks — Recall @ FPR = 1%** | `0.0525 ± 0.0369` | **`0.7952 ± 0.1378`** |
+| **Known Attacks — Recall @ FPR = 5%** | `0.3727 ± 0.0261` | **`0.9933 ± 0.0024`** |
+| **Known Attacks — F1 @ FPR = 5%** | `0.5420 ± 0.0279` | **`0.9960 ± 0.0012`** |
+| **Unseen Attacks — ROC-AUC** | `0.7371 ± 0.0086` | **`0.7976 ± 0.0043`** |
+| **Unseen Attacks — PR-AUC** | `0.6681 ± 0.0134` | **`0.7867 ± 0.0054`** |
+| **Unseen Attacks — Recall @ FPR = 1%** | `0.0419 ± 0.0046` | **`0.2174 ± 0.0167`** |
+| **Unseen Attacks — Recall @ FPR = 5%** | `0.1930 ± 0.0282` | **`0.3801 ± 0.0245`** |
+| **Unseen Attacks — F1 @ FPR = 5%** | `0.3065 ± 0.0381` | **`0.5265 ± 0.0254`** |
+
 
 ![Flow-Level Comparison](figures/fig1_phase_comparison.png)
 ![Recall at Fixed FPR](figures/fig1b_recall_at_fpr.png)
