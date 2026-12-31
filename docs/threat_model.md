@@ -1,4 +1,3 @@
-markdown
 # Threat Model & Evaluation Protocol
 
 ## 1. System Scope & Protected Assets
