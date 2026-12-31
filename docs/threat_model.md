@@ -1,6 +1,4 @@
-### 2. File `docs/threat_model.md` 
-
-```markdown
+markdown
 # Threat Model & Evaluation Protocol
 
 ## 1. System Scope & Protected Assets
