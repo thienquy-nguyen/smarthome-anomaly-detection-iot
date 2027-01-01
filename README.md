@@ -1,5 +1,7 @@
 # Lightweight Autoencoder-Based Anomaly Detection for Smart Home IoT Traffic
  
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25868555.svg)](https://doi.org/10.5281/zenodo.25868555)
+ 
 A reproducible, anti-leakage evaluation of lightweight anomaly detection for Smart Home IoT network flows (**CICIoT2023**) under **unseen (zero-day) attacks** and **distribution shifts**.
  
 ## Overview & Design Principles
@@ -127,4 +129,7 @@ We explored a temporal `SmartHomeLSTMAE` (`SEQ_LEN = 10`, `88.38 KB`) and online
  
 ## License
 Released under the [MIT License](LICENSE). The CICIoT2023 dataset is not included and remains subject to its providers’ terms.
+ 
+## How to Cite
+Nguyen, T. Q. (2027). *SmartHomeAE: Anti-Leakage Evaluation for IoT Anomaly Detection* (v1.0.0). Zenodo. https://doi.org/10.5281/zenodo.25868555
  
