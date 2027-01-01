@@ -25,7 +25,11 @@ smarthome-anomaly-detection-iot/
 │   ├── 02-autoencoder-baseline.ipynb # Phase 2: SmartHomeAE, 5-seed eval, stress tests & unseen breakdown
 │   └── 03-lstm-ae-adaptive.ipynb     # Ablation: SmartHomeLSTMAE & adaptive thresholding exploration
 ├── .gitignore
-└── README.md
+├── LICENSE                           # MIT License
+├── README.md
+├── paper.bib                         # Bibliography for paper.md
+├── paper.md                          # Draft software paper
+└── requirements.txt                  # Python dependencies
 ```
  
 ## Primary Results: Flow-Level Comparison (5 Seeds, Mean ± Std)
@@ -121,4 +125,6 @@ We explored a temporal `SmartHomeLSTMAE` (`SEQ_LEN = 10`, `88.38 KB`) and online
 - **Phase 2 (Completed):** `SmartHomeAE` (`29.31 KB`), **5-seed flow-level evaluation**, `Recall @ FPR = 1% / 5%`, robustness stress tests, and 14-class unseen attack breakdown.
 - **Phase 3 (Ablation / Negative Results):** Exploratory `SmartHomeLSTMAE` & adaptive thresholding documented transparently with limitations and future PCAP roadmap.
  
+## License
+Released under the [MIT License](LICENSE). The CICIoT2023 dataset is not included and remains subject to its providers’ terms.
  
